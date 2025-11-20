@@ -1,0 +1,159 @@
+<!--
+  TikTok-Download-Pk — Ready-made index.html
+  Usage:
+    1. Save this file as `index.html` and upload to any static host (Vercel, Netlify, GitHub Pages).
+    2. This frontend calls a public extractor API (https://www.tikwm.com/api/?url=...).
+       If that API blocks CORS or becomes unreliable, deploy a small serverless proxy (Vercel/Netlify/Cloudflare Worker)
+       that forwards requests to the extractor and returns JSON to the page.
+
+  IMPORTANT: This project is for educational purposes only. Respect TikTok's Terms of Service and copyright.
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TikTok-Download-Pk — TikTok Video Downloader</title>
+  <meta name="description" content="TikTok-Download-Pk — Free TikTok downloader (with & without watermark, mp3)." />
+  <style>
+    :root{--accent:#ff0050;--muted:#666}
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial}
+    body{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#f7f7f9,#eef2f6);padding:24px}
+
+    .card{width:100%;max-width:820px;background:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(20,20,50,0.08);padding:22px}
+    header{display:flex;align-items:center;gap:14px}
+    .logo{width:62px;height:62px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#ff6b8a);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:18px}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:6px 0 18px;color:var(--muted)}
+
+    .form{display:flex;gap:10px}
+    .form input{flex:1;padding:12px 14px;border-radius:10px;border:1px solid #e6e9ee;font-size:15px}
+    .form button{padding:12px 18px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+
+    .result{margin-top:18px}
+    .card-media{border-radius:10px;overflow:hidden;border:1px solid #eef2f6}
+    .card-media img{width:100%;display:block}
+    .downloads{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+    .dl{flex:1 1 200px;padding:10px 12px;border-radius:10px;text-align:center;text-decoration:none;font-weight:600}
+    .dl.primary{background:#093; color:#fff}
+    .dl.ghost{background:#f4f6f9;color:#111;border:1px solid #e6e9ee}
+    .meta{margin-top:12px;color:var(--muted);font-size:14px}
+
+    .small{font-size:13px;color:var(--muted)}
+    footer{margin-top:18px;display:flex;justify-content:space-between;align-items:center}
+
+    @media (max-width:640px){.form{flex-direction:column}.downloads{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <header>
+      <div class="logo">T D</div>
+      <div>
+        <h1>TikTok-Download-Pk</h1>
+        <p class="lead">Paste a TikTok video link and get downloads (with watermark / without watermark / audio).</p>
+      </div>
+    </header>
+
+    <div style="margin-top:16px">
+      <div class="form">
+        <input id="inp" placeholder="Paste TikTok video URL here (e.g. https://www.tiktok.com/@user/video/...)" />
+        <button id="btn">Get</button>
+      </div>
+
+      <div id="status" class="small" style="margin-top:10px"></div>
+
+      <div id="result" class="result"></div>
+    </div>
+
+    <footer>
+      <div class="small">Made for learning — TikTok-Download-Pk</div>
+      <div class="small">&copy; <span id="year"></span></div>
+    </footer>
+  </div>
+
+<script>
+  document.getElementById('year').innerText = new Date().getFullYear();
+
+  const btn = document.getElementById('btn');
+  const inp = document.getElementById('inp');
+  const status = document.getElementById('status');
+  const result = document.getElementById('result');
+
+  function setStatus(t){ status.innerText = t; }
+  function clearResult(){ result.innerHTML = ''; }
+
+  async function fetchFromExtractor(url){
+    const endpoint = 'https://www.tikwm.com/api/?url=' + encodeURIComponent(url);
+    const r = await fetch(endpoint);
+    if (!r.ok) throw new Error('Extractor responded with status ' + r.status);
+    return r.json();
+  }
+
+  function makeBtn(label, href, cls='primary'){
+    const a = document.createElement('a');
+    a.href = href; a.target = '_blank';
+    a.rel = 'noreferrer noopener';
+    a.className = 'dl ' + (cls === 'primary' ? 'primary' : 'ghost');
+    a.innerText = label;
+    return a;
+  }
+
+  btn.addEventListener('click', async ()=>{
+    const val = inp.value.trim();
+    if(!val) return alert('Please paste a TikTok URL');
+    clearResult();
+    setStatus('Processing...');
+
+    try{
+      const json = await fetchFromExtractor(val);
+
+      const data = json.data || json;
+      if(!data){ throw new Error('No data from extractor'); }
+
+      const cover = data.cover || data.video?.cover || '';
+      const wm = data.play || data.play_addr || '';
+      const nowm = data.play_no_wm || data.no_watermark || '';
+      const music = data.music || data.music_url || '';
+      const title = data.desc || data.title || '';
+      const author = data.author || '';
+
+      if(!wm && !nowm) throw new Error('Download links not found (extractor changed?).');
+
+      const mediaDiv = document.createElement('div');
+      mediaDiv.className = 'card-media';
+      mediaDiv.innerHTML = cover ? `<img src="${cover}" alt="cover">` : '';
+
+      const metaDiv = document.createElement('div');
+      metaDiv.className = 'meta';
+      metaDiv.innerHTML = `<strong>${escapeHtml(title)}</strong><br/>by ${escapeHtml(author)}`;
+
+      const downloads = document.createElement('div');
+      downloads.className = 'downloads';
+
+      if(nowm){ downloads.appendChild(makeBtn('Download - No Watermark', nowm, 'primary')); }
+      if(wm){ downloads.appendChild(makeBtn('Download - With Watermark', wm, 'ghost')); }
+      if(music){ downloads.appendChild(makeBtn('Download - MP3 (Audio)', music, 'ghost')); }
+
+      result.appendChild(mediaDiv);
+      result.appendChild(metaDiv);
+      result.appendChild(downloads);
+
+      setStatus('Ready — click a button to open the file in a new tab and save it.');
+
+    }catch(err){
+      clearResult();
+      setStatus('Error: ' + err.message + ' — try using a proxy server if CORS blocked.');
+    }
+  });
+
+  function escapeHtml(text){
+    if(!text) return '';
+    return String(text).replace(/[&<>"']/g, function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[m];});
+  }
+
+  inp.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') btn.click(); });
+</script>
+</body>
+</html>
